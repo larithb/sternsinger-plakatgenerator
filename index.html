@@ -69,6 +69,23 @@ canvas#exportCanvas{display:none}
 @media print{body{background:#fff}header,.panel,#status{display:none !important}main{display:block;padding:0;margin:0;max-width:none}.previewWrap{position:static}.pageShell{background:none;box-shadow:none;padding:0;border-radius:0}.page{box-shadow:none}}
 #motto{position:absolute;white-space:pre-wrap;overflow-wrap:anywhere}#motto [contenteditable]{outline:none;border-radius:4px;display:block}#motto [contenteditable]:focus{background:#ffffff12}#motto [contenteditable] *{margin:0}.page{font-weight:500}.socialText{font-weight:300}.clabel{font-weight:500}.socialText:empty:before,.cvalue:empty:before,.tcell:empty:before{content:attr(data-placeholder);opacity:.45}.selectedField{outline:1px dashed #e6a824!important}@page{size:A4;margin:0}@media print{.page{width:768px;height:1086px;zoom:1.03346;print-color-adjust:exact;-webkit-print-color-adjust:exact}.delRow,.selectedField:empty:before,[data-placeholder]:empty:before{display:none!important}.selectedField{outline:none!important}}
 .socialText:empty:before{content:attr(data-placeholder);opacity:.45}@media print{.socialText:empty:before{content:none}}
+
+.mobileTools{display:none}
+@media screen and (max-width:1100px){
+ main{grid-template-columns:minmax(0,1fr);gap:14px;padding:12px;max-width:850px}
+ .previewWrap{grid-row:1;min-width:0;position:static}
+ .panel{min-width:0;padding:16px}
+ .pageShell{padding:10px;border-radius:12px;overflow:auto;overscroll-behavior-x:contain}
+ .posterStage{position:relative;margin:0 auto;width:var(--stageW,768px);height:var(--stageH,1086px)}
+ .page{position:absolute;left:0;top:0;margin:0;transform-origin:top left;transform:scale(var(--previewScale,1))}
+ .mobileTools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}
+ .mobileTools button,.panel button{min-height:44px}
+ .mobileTools .helper{flex-basis:100%;margin:0}
+ .rowcheck{min-height:38px}.rowcheck input{width:20px;height:20px}.rowcheck label{flex:1}
+ input[type=url]{font-size:16px;min-height:44px}
+ header{padding:14px 16px}header h1{font-size:19px}
+}
+@media print{.mobileTools{display:none!important}.posterStage{width:auto!important;height:auto!important}.page{transform:none!important;position:relative!important}}
 </style>
 </head>
 <body>
@@ -104,8 +121,9 @@ canvas#exportCanvas{display:none}
   </aside>
 
   <section class="previewWrap">
+    <div class="mobileTools"><button type="button" class="light" id="zoomFit">Ganzes Plakat</button><button type="button" class="light" id="zoomEdit">Vergrößern</button><button type="button" class="light" id="mobileOptions">Optionen</button><p class="helper" id="zoomHint">Zum Bearbeiten kannst du das Plakat vergrößern.</p></div>
     <div class="pageShell">
-      <div class="page" id="page">
+      <div class="posterStage" id="posterStage"><div class="page" id="page">
         <img class="fixed" id="headImg" alt="Kopfbereich">
         <img class="fixed hidden" id="arrowImg" alt="mehr Infos Pfeil">
         <img class="fixed" id="sealImg" alt="Segen unten rechts">
@@ -146,7 +164,7 @@ canvas#exportCanvas{display:none}
           </div>
         </div>
       </div>
-      <canvas id="exportCanvas" width="2480" height="3508"></canvas>
+      </div><canvas id="exportCanvas" width="2480" height="3508"></canvas>
     </div>
   </section>
 </main>
@@ -1512,13 +1530,13 @@ function wrap(ctx, t, w, s){font(ctx,s);let out=[];for(let p of String(t||'').sp
 function box(ctx,x,y,w,h,fill,stroke){ctx.beginPath();ctx.roundRect(x,y,w,h,18); if(fill){ctx.fillStyle=fill;ctx.fill();} if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=3;ctx.stroke();}}
 function exportPoster(){
  updateLayout(); if(!valid)return ['invalid'];
- const ctx=ectx,c=exportCanvas,base=page.getBoundingClientRect();ctx.setTransform(c.width/W,0,0,c.height/H,0,0);ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
- function rect(el){const r=el.getBoundingClientRect();return [r.left-base.left,r.top-base.top,r.width,r.height]}
+ const ctx=ectx,c=exportCanvas,base=page.getBoundingClientRect(), scale=base.width/W;ctx.setTransform(c.width/W,0,0,c.height/H,0,0);ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+ function rect(el){const r=el.getBoundingClientRect();return [(r.left-base.left)/scale,(r.top-base.top)/scale,r.width/scale,r.height/scale]}
  function visible(el){return el.getClientRects().length>0;}
  for(const id of ['prepBlock','actionBlock']){let el=$(id),r=rect(el);box(ctx,...r,id==='prepBlock'?cream:null,id==='actionBlock'?yellow:null);}
  for(const id of ['headImg','arrowImg','sealImg','qrCanvas','instaIcon','fbIcon']){let el=$(id);if(visible(el)&& (el.tagName==='CANVAS'||el.complete&&el.naturalWidth))ctx.drawImage(el,...rect(el));}
  const els=page.querySelectorAll('#motto [contenteditable],.blockTitle,.tcell,.clabel,.cvalue,.socialText');
- for(const el of els){if(!visible(el))continue;let st=getComputedStyle(el);ctx.font=`${st.fontWeight} ${st.fontSize} ${st.fontFamily}`;ctx.fillStyle=st.color;ctx.textBaseline='alphabetic';let walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);let node;while(node=walker.nextNode()){let t=node.textContent;let lines=[];for(let i=0;i<t.length;i++){let range=document.createRange();range.setStart(node,i);range.setEnd(node,i+1);let r=range.getBoundingClientRect();if(!r.width&&!r.height)continue;let last=lines.at(-1);if(last&&Math.abs(last.y-r.top)<1)last.t+=t[i];else lines.push({x:r.left,y:r.top,h:r.height,t:t[i]});}for(let l of lines){let m=ctx.measureText(l.t);let asc=m.fontBoundingBoxAscent||parseFloat(st.fontSize)*.8,desc=m.fontBoundingBoxDescent||parseFloat(st.fontSize)*.2;ctx.fillText(l.t,l.x-base.left,l.y-base.top+(l.h-asc-desc)/2+asc);}}}
+ for(const el of els){if(!visible(el))continue;let st=getComputedStyle(el);ctx.font=`${st.fontWeight} ${st.fontSize} ${st.fontFamily}`;ctx.fillStyle=st.color;ctx.textBaseline='alphabetic';let walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);let node;while(node=walker.nextNode()){let t=node.textContent;let lines=[];for(let i=0;i<t.length;i++){let range=document.createRange();range.setStart(node,i);range.setEnd(node,i+1);let r=range.getBoundingClientRect();if(!r.width&&!r.height)continue;let last=lines.at(-1);if(last&&Math.abs(last.y-r.top)<scale)last.t+=t[i];else lines.push({x:r.left,y:r.top,h:r.height,t:t[i]});}for(let l of lines){let m=ctx.measureText(l.t);let asc=m.fontBoundingBoxAscent||parseFloat(st.fontSize)*.8,desc=m.fontBoundingBoxDescent||parseFloat(st.fontSize)*.2;ctx.fillText(l.t,(l.x-base.left)/scale,(l.y-base.top)/scale+(l.h/scale-asc-desc)/2+asc);}}}
  return [];
 }
 async function downloadPng(){await document.fonts.ready; if(exportPoster().includes('invalid')){return;} exportCanvas.toBlob(b=>{const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='Sternsinger-Plakat-2027.png'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1200);}); }
@@ -1531,6 +1549,10 @@ $('pngBtn').onclick=downloadPng; $('printBtn').onclick=async()=>{await document.
 $('resetBtn').onclick=()=>{ if(confirm('Alles zurücksetzen?')) location.reload(); };
 ['motto','placeField','contactField','instaField','fbField'].forEach(id=>$(id).addEventListener('input', ()=>{updateLayout();})); document.querySelectorAll('.blockTitle,.clabel').forEach(el=>el.addEventListener('input', ()=>{updateLayout();}));
 let selected=null;page.addEventListener('focusin',e=>{if(e.target.isContentEditable){selected?.classList.remove('selectedField');selected=e.target;selected.classList.add('selectedField');}});document.querySelectorAll('#weights button').forEach(b=>{b.addEventListener('mousedown',e=>e.preventDefault());b.onclick=()=>{if(selected&&selected.isConnected){selected.style.fontWeight=b.dataset.w;updateLayout();}}});document.fonts.ready.then(()=>{updateLayout();let loaded=[...document.fonts].some(f=>f.family.toLowerCase().includes('chevin')&&f.status==='loaded');$('fontStatus').textContent=loaded?'Chevin Pro geladen.':'Chevin Pro konnte nicht bestätigt werden – ggf. Internetverbindung prüfen.';});fillDefaults(); applyFont(); $('toggleInsta').checked=false; $('toggleFb').checked=false; $('toggleQR').checked=false; updateLayout();
+
+const mobileMQ=matchMedia('(max-width:1100px)');let enlarged=false;
+function resizePreview(){const shell=document.querySelector('.pageShell'),stage=$('posterStage');const fit=Math.min(1,Math.max(0.1,(shell.clientWidth-20)/W));const scale=mobileMQ.matches?(enlarged?Math.max(fit,1):fit):1;stage.style.setProperty('--stageW',W*scale+'px');stage.style.setProperty('--stageH',H*scale+'px');stage.style.setProperty('--previewScale',scale);$('zoomFit').setAttribute('aria-pressed',String(!enlarged));$('zoomEdit').setAttribute('aria-pressed',String(enlarged));$('zoomHint').textContent=enlarged?'Zum Bearbeiten auf einen Text tippen. Seitlich wischen, um das ganze Plakat zu erreichen.':'Zum Bearbeiten kannst du das Plakat vergrößern.';}
+$('zoomFit').onclick=()=>{enlarged=false;resizePreview();document.querySelector('.pageShell').scrollLeft=0;};$('zoomEdit').onclick=()=>{enlarged=true;resizePreview();};$('mobileOptions').onclick=()=>document.querySelector('.panel').scrollIntoView({behavior:'smooth',block:'start'});window.addEventListener('resize',resizePreview);resizePreview();
 </script>
 </body>
 </html>
